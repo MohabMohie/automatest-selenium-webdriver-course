@@ -1,0 +1,348 @@
+name: Pure Selenium WebDriver 3-OS CI Matrix
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      suite_tag:
+        description: "JUnit Tag Suite to Execute"
+        required: true
+        default: "smoke"
+        type: choice
+        options:
+          - smoke
+          - regression
+          - official-demos
+      thread_count:
+        description: "Parallel JUnit Thread Count (Linux Grid)"
+        required: true
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux-grid:
+    name: "Linux Docker Grid (${{ matrix.browser }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox, edge]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin Java 25 LTS
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Set up Node.js 22 for Allure 3 CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Start Docker Compose Selenium Grid 4 & Demo Shop
+        run: |
+          docker compose -f docker-compose.grid.yml up -d
+          echo "Waiting for Automatest Shop Demo health endpoint..."
+          for i in $(seq 1 45); do
+            if curl -fsSL http://localhost:8080/health >/dev/null 2>&1; then
+              echo "Demo shop is healthy!"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsSL http://localhost:8080/health
+
+          echo "Waiting for Selenium Grid 4 Hub and ${{ matrix.browser }} node readiness..."
+          python3 - << 'PY'
+          import json, time, urllib.request
+          target = {"chrome": "chrome", "firefox": "firefox", "edge": "microsoftedge"}["${{ matrix.browser }}"]
+          for attempt in range(45):
+              try:
+                  with urllib.request.urlopen("http://localhost:4444/status", timeout=5) as r:
+                      val = json.loads(r.read().decode("utf-8")).get("value", {})
+                      if val.get("ready"):
+                          browsers = [
+                              s.get("stereotype", {}).get("browserName", "").lower()
+                              for n in val.get("nodes", [])
+                              for s in n.get("slots", [])
+                          ]
+                          if target in browsers:
+                              print(f"Grid ready with {target} slots ({len(browsers)} total slots)!")
+                              break
+              except Exception:
+                  pass
+              time.sleep(2)
+          else:
+              raise SystemExit(f"Grid node for {target} did not become ready in time")
+          PY
+
+      - name: Execute Parallel Pure Selenium Tests on Grid (${{ matrix.browser }})
+        run: |
+          mvn test -B \
+            -Dgroups=${{ inputs.suite_tag || 'smoke' }} \
+            -Dbrowser=${{ matrix.browser }} \
+            -DexecutionMode=remote \
+            -DgridUrl=http://localhost:4444/wd/hub \
+            -DbaseUrl=http://demo-app:8080 \
+            -Dheadless=true \
+            -DthreadCount=${{ inputs.thread_count || '3' }}
+
+      - name: Generate Single-File Allure 3 HTML Report
+        if: always()
+        run: |
+          npm install -g allure
+          allure awesome target/allure-results --single-file -o target/allure-report || allure generate target/allure-results --single-file -o target/allure-report
+          test -f target/allure-report/index.html
+          ls -lh target/allure-report/index.html
+
+      - name: Publish Surefire Summary to GitHub Step Summary
+        if: always()
+        run: |
+          python3 - << 'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          rows = []
+          for path in sorted(glob.glob("target/surefire-reports/TEST-*.xml")):
+              root = ET.parse(path).getroot()
+              name = root.attrib.get("name", os.path.basename(path))
+              t = int(root.attrib.get("tests", 0))
+              f = int(root.attrib.get("failures", 0))
+              e = int(root.attrib.get("errors", 0))
+              s = int(root.attrib.get("skipped", 0))
+              tm = root.attrib.get("time", "0")
+              total += t; failures += f; errors += e; skipped += s
+              status = "PASS" if (f == 0 and e == 0) else "FAIL"
+              rows.append(f"| `{name}` | {status} | {t} | {f} | {e} | {s} | {tm}s |")
+          passed = total - failures - errors - skipped
+          lines = [
+              "### Linux Docker Grid (${{ matrix.browser }}) Test Summary",
+              "",
+              f"**Total:** {total} | **Passed:** {passed} | **Failures:** {failures} | **Errors:** {errors} | **Skipped:** {skipped}",
+              "",
+              "| Suite | Status | Tests | Failures | Errors | Skipped | Time |",
+              "|---|---|---:|---:|---:|---:|---:|",
+              *rows,
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Upload Single-File Allure Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-single-file-linux-${{ matrix.browser }}
+          path: target/allure-report/index.html
+          if-no-files-found: warn
+
+      - name: Tear down Docker Compose Grid
+        if: always()
+        run: docker compose -f docker-compose.grid.yml down -v
+
+  windows-edge:
+    name: "Windows Native Headless Edge"
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin Java 25 LTS
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Set up Node.js 22 for Allure 3 CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download Shop Demo v1.0.0 & Run Native Edge Tests
+        shell: bash
+        run: |
+          curl -fsSL -L -o automatest-shop-demo.jar https://github.com/MohabMohie/automatest-shop-demo/releases/download/v1.0.0/automatest-shop-demo.jar
+          java -jar automatest-shop-demo.jar </dev/null >shop-demo.log 2>&1 &
+          SHOP_PID=$!
+
+          for i in $(seq 1 30); do
+            if curl -fsSL http://localhost:8080/health >/dev/null 2>&1; then
+              echo "Shop Demo healthy on Windows!"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsSL http://localhost:8080/health
+
+          MVN_EXIT=0
+          mvn test -B \
+            -Dgroups=${{ inputs.suite_tag || 'smoke' }} \
+            -Dbrowser=edge \
+            -DexecutionMode=local \
+            -DbaseUrl=http://localhost:8080 \
+            -Dheadless=true \
+            -DthreadCount=1 \
+            -Djunit.jupiter.execution.parallel.enabled=false || MVN_EXIT=$?
+
+          kill -9 $SHOP_PID >/dev/null 2>&1 || taskkill //F //PID $SHOP_PID >/dev/null 2>&1 || true
+          exit $MVN_EXIT
+
+      - name: Generate Single-File Allure 3 HTML Report
+        if: always()
+        shell: bash
+        run: |
+          npm install -g allure
+          allure awesome target/allure-results --single-file -o target/allure-report || npx --yes allure awesome target/allure-results --single-file -o target/allure-report
+          test -f target/allure-report/index.html
+          ls -lh target/allure-report/index.html
+
+      - name: Publish Surefire Summary to GitHub Step Summary
+        if: always()
+        shell: bash
+        run: |
+          python - << 'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          rows = []
+          for path in sorted(glob.glob("target/surefire-reports/TEST-*.xml")):
+              root = ET.parse(path).getroot()
+              name = root.attrib.get("name", os.path.basename(path))
+              t = int(root.attrib.get("tests", 0))
+              f = int(root.attrib.get("failures", 0))
+              e = int(root.attrib.get("errors", 0))
+              s = int(root.attrib.get("skipped", 0))
+              tm = root.attrib.get("time", "0")
+              total += t; failures += f; errors += e; skipped += s
+              status = "PASS" if (f == 0 and e == 0) else "FAIL"
+              rows.append(f"| `{name}` | {status} | {t} | {f} | {e} | {s} | {tm}s |")
+          passed = total - failures - errors - skipped
+          lines = [
+              "### Windows Native Edge Test Summary",
+              "",
+              f"**Total:** {total} | **Passed:** {passed} | **Failures:** {failures} | **Errors:** {errors} | **Skipped:** {skipped}",
+              "",
+              "| Suite | Status | Tests | Failures | Errors | Skipped | Time |",
+              "|---|---|---:|---:|---:|---:|---:|",
+              *rows,
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Upload Single-File Allure Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-single-file-windows-edge
+          path: target/allure-report/index.html
+          if-no-files-found: warn
+
+  macos-safari:
+    name: "macOS Native Safari"
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin Java 25 LTS
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Set up Node.js 22 for Allure 3 CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable Safari WebDriver
+        run: sudo safaridriver --enable || true
+
+      - name: Download Shop Demo v1.0.0 & Run Native Safari Tests
+        run: |
+          curl -fsSL -L -o automatest-shop-demo.jar https://github.com/MohabMohie/automatest-shop-demo/releases/download/v1.0.0/automatest-shop-demo.jar
+          java -jar automatest-shop-demo.jar </dev/null >shop-demo.log 2>&1 &
+          SHOP_PID=$!
+
+          for i in $(seq 1 30); do
+            if curl -fsSL http://localhost:8080/health >/dev/null 2>&1; then
+              echo "Shop Demo healthy on macOS!"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsSL http://localhost:8080/health
+
+          MVN_EXIT=0
+          mvn test -B \
+            -Dgroups=${{ inputs.suite_tag || 'smoke' }} \
+            -Dbrowser=safari \
+            -DexecutionMode=local \
+            -DbaseUrl=http://localhost:8080 \
+            -Dheadless=false \
+            -DthreadCount=1 \
+            -Djunit.jupiter.execution.parallel.enabled=false || MVN_EXIT=$?
+
+          kill -9 $SHOP_PID >/dev/null 2>&1 || true
+          exit $MVN_EXIT
+
+      - name: Generate Single-File Allure 3 HTML Report
+        if: always()
+        run: |
+          npm install -g allure
+          allure awesome target/allure-results --single-file -o target/allure-report || allure generate target/allure-results --single-file -o target/allure-report
+          test -f target/allure-report/index.html
+          ls -lh target/allure-report/index.html
+
+      - name: Publish Surefire Summary to GitHub Step Summary
+        if: always()
+        run: |
+          python3 - << 'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          rows = []
+          for path in sorted(glob.glob("target/surefire-reports/TEST-*.xml")):
+              root = ET.parse(path).getroot()
+              name = root.attrib.get("name", os.path.basename(path))
+              t = int(root.attrib.get("tests", 0))
+              f = int(root.attrib.get("failures", 0))
+              e = int(root.attrib.get("errors", 0))
+              s = int(root.attrib.get("skipped", 0))
+              tm = root.attrib.get("time", "0")
+              total += t; failures += f; errors += e; skipped += s
+              status = "PASS" if (f == 0 and e == 0) else "FAIL"
+              rows.append(f"| `{name}` | {status} | {t} | {f} | {e} | {s} | {tm}s |")
+          passed = total - failures - errors - skipped
+          lines = [
+              "### macOS Native Safari Test Summary",
+              "",
+              f"**Total:** {total} | **Passed:** {passed} | **Failures:** {failures} | **Errors:** {errors} | **Skipped:** {skipped}",
+              "",
+              "| Suite | Status | Tests | Failures | Errors | Skipped | Time |",
+              "|---|---|---:|---:|---:|---:|---:|",
+              *rows,
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Upload Single-File Allure Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-single-file-macos-safari
+          path: target/allure-report/index.html
+          if-no-files-found: warn

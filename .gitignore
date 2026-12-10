@@ -1,0 +1,10 @@
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+downloads/
+dist-zips/
+automatest-shop-demo.jar

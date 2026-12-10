@@ -1,0 +1,44 @@
+[
+  {
+    "caseId": "TC-JSON-01",
+    "description": "Student purchases Mechanical Keyboard and Laptop Stand with custom Giza address",
+    "account": {
+      "email": "student@automatest.org",
+      "password": "Selenium2026!",
+      "displayName": "Automatest Student"
+    },
+    "productSlugs": [
+      "mechanical-keyboard",
+      "laptop-stand"
+    ],
+    "shipping": {
+      "fullName": "Automatest Student",
+      "streetAddress": "Sheikh Zayed Tech Park, Building 4",
+      "city": "Giza",
+      "country": "Egypt"
+    },
+    "expectedItemCount": 2,
+    "expectedTotalFormatted": "$208.00"
+  },
+  {
+    "caseId": "TC-JSON-02",
+    "description": "QA Engineer purchases 4K Monitor and Ergonomic Footrest",
+    "account": {
+      "email": "engineer@automatest.org",
+      "password": "PureWebDriver25!",
+      "displayName": "QA Engineer"
+    },
+    "productSlugs": [
+      "4k-monitor",
+      "ergonomic-footrest"
+    ],
+    "shipping": {
+      "fullName": "QA Engineer",
+      "streetAddress": "Smart Village Innovation Campus, B12",
+      "city": "Cairo",
+      "country": "Egypt"
+    },
+    "expectedItemCount": 2,
+    "expectedTotalFormatted": "$468.00"
+  }
+]

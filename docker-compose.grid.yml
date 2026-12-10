@@ -1,0 +1,77 @@
+services:
+  demo-app:
+    image: eclipse-temurin:25-jre-alpine
+    container_name: automatest-shop-demo
+    command:
+      - /bin/sh
+      - -c
+      - |
+        wget -qO /tmp/automatest-shop-demo.jar https://github.com/MohabMohie/automatest-shop-demo/releases/download/v1.0.0/automatest-shop-demo.jar
+        exec java -jar /tmp/automatest-shop-demo.jar
+    ports:
+      - "8080:8080"
+    networks:
+      grid-net:
+        aliases:
+          - demo-app
+
+  selenium-hub:
+    image: selenium/hub:4.54.0
+    container_name: selenium-hub
+    ports:
+      - "4442:4442"
+      - "4443:4443"
+      - "4444:4444"
+    environment:
+      - SE_SESSION_REQUEST_TIMEOUT=120
+    networks:
+      - grid-net
+
+  chrome:
+    image: selenium/node-chrome:4.54.0
+    shm_size: 2gb
+    depends_on:
+      - selenium-hub
+      - demo-app
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=3
+      - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+    networks:
+      - grid-net
+
+  firefox:
+    image: selenium/node-firefox:4.54.0
+    shm_size: 2gb
+    depends_on:
+      - selenium-hub
+      - demo-app
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=3
+      - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+    networks:
+      - grid-net
+
+  edge:
+    image: selenium/node-edge:4.54.0
+    shm_size: 2gb
+    depends_on:
+      - selenium-hub
+      - demo-app
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=3
+      - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+    networks:
+      - grid-net
+
+networks:
+  grid-net:
+    driver: bridge
