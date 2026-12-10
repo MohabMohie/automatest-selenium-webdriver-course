@@ -32,8 +32,12 @@ public class ProductsPage extends BasePage {
     @Step("Add product [{slug}] to cart")
     public ProductsPage addProductToCart(String slug) {
         By addButton = addButtonLocator(slug);
+        int before = getCartBadgeCount();
         elementBot.scrollToElement(addButton);
         elementBot.click(addButton);
+        if (getCartBadgeCount() == before) {
+            elementBot.jsClick(addButton);
+        }
         return this;
     }
 

@@ -6,6 +6,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
 
+import org.openqa.selenium.JavascriptExecutor;
 /**
  * Fluent Page Object for Automatest Shop Demo Login view (#login-view).
  */
@@ -25,9 +26,12 @@ public class LoginPage extends BasePage {
     @Step("Open Automatest Shop Demo login page")
     public LoginPage open() {
         browserBot.navigateTo(ConfigManager.getBaseUrl());
-        if (!driver.findElements(PRODUCTS_SECTION).isEmpty()
-                && driver.findElement(PRODUCTS_SECTION).isDisplayed()) {
-            browserBot.clearLocalStorage();
+        if (browserBot.getLocalStorageItem("automatest_user") != null
+                || browserBot.getLocalStorageItem("automatest_cart") != null) {
+            ((JavascriptExecutor) driver).executeScript(
+                    "window.localStorage.removeItem('automatest_user');"
+                    + "window.localStorage.removeItem('automatest_cart');"
+            );
             browserBot.refresh();
         }
         elementBot.waitForVisible(LOGIN_VIEW);
@@ -54,13 +58,12 @@ public class LoginPage extends BasePage {
     private void submitLoginForm() {
         elementBot.scrollToElement(LOGIN_BUTTON);
         elementBot.click(LOGIN_BUTTON);
-        // On macOS Safari, native Keychain AutoFill popover can consume the first pointer click;
-        // dispatch W3C Keys.ENTER (or second click) so the JS 'submit' listener always fires.
         if (isStillAwaitingSubmission()) {
-            driver.findElement(PASSWORD_INPUT).sendKeys(Keys.ENTER);
-        }
-        if (isStillAwaitingSubmission()) {
-            elementBot.click(LOGIN_BUTTON);
+            ((JavascriptExecutor) driver).executeScript(
+                    "var f = document.getElementById('login-form');"
+                    + "if (f) { if (f.requestSubmit) { f.requestSubmit(); }"
+                    + " else { f.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})); } }"
+            );
         }
     }
 

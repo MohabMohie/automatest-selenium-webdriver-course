@@ -48,7 +48,7 @@ public class OrdersHistoryPage extends BasePage {
     @Step("Refresh browser on Orders History page to verify persistence")
     public OrdersHistoryPage refreshAndReloadOrders() {
         browserBot.refresh();
-        if (!elementBot.isDisplayed(ORDERS_SECTION)) {
+        if (!elementBot.isDisplayedNow(ORDERS_SECTION)) {
             elementBot.click(NAV_ORDERS);
             elementBot.waitForVisible(ORDERS_SECTION);
         }

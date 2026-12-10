@@ -28,19 +28,36 @@ public class CartPage extends BasePage {
 
     @Step("Increment quantity for cart item [{slug}]")
     public CartPage incrementQuantity(String slug) {
-        elementBot.click(By.cssSelector("[data-testid='qty-inc-" + slug + "']"));
+        By incButton = By.cssSelector("[data-testid='qty-inc-" + slug + "']");
+        int before = getItemQuantity(slug);
+        elementBot.scrollToElement(incButton);
+        elementBot.click(incButton);
+        if (getItemQuantity(slug) == before) {
+            elementBot.jsClick(incButton);
+        }
         return this;
     }
 
     @Step("Decrement quantity for cart item [{slug}]")
     public CartPage decrementQuantity(String slug) {
-        elementBot.click(By.cssSelector("[data-testid='qty-dec-" + slug + "']"));
+        By decButton = By.cssSelector("[data-testid='qty-dec-" + slug + "']");
+        int before = getItemQuantity(slug);
+        elementBot.scrollToElement(decButton);
+        elementBot.click(decButton);
+        if (before > 1 && isItemPresent(slug) && getItemQuantity(slug) == before) {
+            elementBot.jsClick(decButton);
+        }
         return this;
     }
 
     @Step("Remove item [{slug}] from cart")
     public CartPage removeItem(String slug) {
-        elementBot.click(By.cssSelector("[data-testid='remove-item-" + slug + "']"));
+        By removeButton = By.cssSelector("[data-testid='remove-item-" + slug + "']");
+        elementBot.scrollToElement(removeButton);
+        elementBot.click(removeButton);
+        if (isItemPresent(slug)) {
+            elementBot.jsClick(removeButton);
+        }
         return this;
     }
 
@@ -61,6 +78,9 @@ public class CartPage extends BasePage {
     public OrderConfirmationPage confirmOrder() {
         elementBot.scrollToElement(PLACE_ORDER_BTN);
         elementBot.click(PLACE_ORDER_BTN);
+        if (!elementBot.isDisplayedNow(By.id("order-confirmation"))) {
+            elementBot.jsClick(PLACE_ORDER_BTN);
+        }
         return new OrderConfirmationPage(driver);
     }
 

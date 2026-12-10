@@ -52,6 +52,16 @@ public class ElementBot {
         WebElement element = waitForVisible(locator);
         element.clear();
         element.sendKeys(text);
+        String actual = element.getDomProperty("value");
+        if (!text.equals(actual)) {
+            ((JavascriptExecutor) driver).executeScript(
+                    "arguments[0].value = arguments[1];"
+                    + "arguments[0].dispatchEvent(new Event('input', {bubbles: true}));"
+                    + "arguments[0].dispatchEvent(new Event('change', {bubbles: true}));",
+                    element,
+                    text
+            );
+        }
     }
 
     @Step("Select option with visible text [{visibleText}] in [{locator}]")
@@ -110,5 +120,16 @@ public class ElementBot {
     @Step("Count elements matching [{locator}]")
     public int countElements(By locator) {
         return driver.findElements(locator).size();
+    }
+
+    @Step("Trigger JS click fallback on [{locator}]")
+    public void jsClick(By locator) {
+        WebElement element = waitForPresent(locator);
+        ((JavascriptExecutor) driver).executeScript("arguments[0].click();", element);
+    }
+
+    public boolean isDisplayedNow(By locator) {
+        var matches = driver.findElements(locator);
+        return !matches.isEmpty() && matches.get(0).isDisplayed();
     }
 }

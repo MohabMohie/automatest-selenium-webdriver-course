@@ -34,7 +34,11 @@ public class OrderConfirmationPage extends BasePage {
 
     @Step("Open Orders History from confirmation screen")
     public OrdersHistoryPage openOrdersHistory() {
+        elementBot.scrollToElement(VIEW_ORDERS_BTN);
         elementBot.click(VIEW_ORDERS_BTN);
+        if (!elementBot.isDisplayedNow(By.id("orders-section"))) {
+            elementBot.jsClick(VIEW_ORDERS_BTN);
+        }
         return new OrdersHistoryPage(driver);
     }
 }

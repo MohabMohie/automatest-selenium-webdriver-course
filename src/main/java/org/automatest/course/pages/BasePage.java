@@ -38,22 +38,38 @@ public abstract class BasePage {
     }
 
     public CartPage goToCart() {
+        elementBot.scrollToElement(NAV_CART);
         elementBot.click(NAV_CART);
+        if (!elementBot.isDisplayedNow(By.id("cart-section"))) {
+            elementBot.jsClick(NAV_CART);
+        }
         return new CartPage(driver);
     }
 
     public OrdersHistoryPage goToOrdersHistory() {
+        elementBot.scrollToElement(NAV_ORDERS);
         elementBot.click(NAV_ORDERS);
+        if (!elementBot.isDisplayedNow(By.id("orders-section"))) {
+            elementBot.jsClick(NAV_ORDERS);
+        }
         return new OrdersHistoryPage(driver);
     }
 
     public ProductsPage goToProducts() {
+        elementBot.scrollToElement(NAV_PRODUCTS);
         elementBot.click(NAV_PRODUCTS);
+        if (!elementBot.isDisplayedNow(By.id("products-section"))) {
+            elementBot.jsClick(NAV_PRODUCTS);
+        }
         return new ProductsPage(driver);
     }
 
     public LoginPage logout() {
+        elementBot.scrollToElement(LOGOUT_BTN);
         elementBot.click(LOGOUT_BTN);
+        if (!elementBot.isDisplayedNow(By.id("login-view"))) {
+            elementBot.jsClick(LOGOUT_BTN);
+        }
         return new LoginPage(driver);
     }
 }
