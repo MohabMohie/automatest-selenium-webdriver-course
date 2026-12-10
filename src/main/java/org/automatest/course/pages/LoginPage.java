@@ -3,8 +3,8 @@ package org.automatest.course.pages;
 import io.qameta.allure.Step;
 import org.automatest.course.config.ConfigManager;
 import org.openqa.selenium.By;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.WebElement;
 
 /**
  * Fluent Page Object for Automatest Shop Demo Login view (#login-view).
@@ -52,16 +52,24 @@ public class LoginPage extends BasePage {
     }
 
     private void submitLoginForm() {
+        elementBot.scrollToElement(LOGIN_BUTTON);
         elementBot.click(LOGIN_BUTTON);
-        // On macOS Safari, native Keychain password AutoFill popover can consume the first pointer click
+        // On macOS Safari, native Keychain AutoFill popover can consume the first pointer click;
+        // dispatch W3C Keys.ENTER (or second click) so the JS 'submit' listener always fires.
+        if (isStillAwaitingSubmission()) {
+            driver.findElement(PASSWORD_INPUT).sendKeys(Keys.ENTER);
+        }
+        if (isStillAwaitingSubmission()) {
+            elementBot.click(LOGIN_BUTTON);
+        }
+    }
+
+    private boolean isStillAwaitingSubmission() {
         boolean stillOnLogin = !driver.findElements(LOGIN_VIEW).isEmpty()
                 && driver.findElement(LOGIN_VIEW).isDisplayed();
         boolean errorShown = !driver.findElements(LOGIN_ERROR_BANNER).isEmpty()
                 && driver.findElement(LOGIN_ERROR_BANNER).isDisplayed();
-        if (stillOnLogin && !errorShown) {
-            WebElement btn = driver.findElement(LOGIN_BUTTON);
-            btn.submit();
-        }
+        return stillOnLogin && !errorShown;
     }
 
     public String getErrorMessage() {
