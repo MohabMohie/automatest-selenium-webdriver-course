@@ -47,7 +47,7 @@ jobs:
           cache: maven
 
       - name: Set up Node.js 22 for Allure 3 CLI
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -166,7 +166,7 @@ jobs:
           cache: maven
 
       - name: Set up Node.js 22 for Allure 3 CLI
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -264,7 +264,7 @@ jobs:
           cache: maven
 
       - name: Set up Node.js 22 for Allure 3 CLI
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
